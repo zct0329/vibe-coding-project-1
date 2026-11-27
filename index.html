@@ -1,0 +1,388 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>祝朝廷的个人主页</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #eef3fa;
+      color: #14203a;
+      font: 1rem/1.65 system-ui, "Microsoft YaHei", sans-serif;
+      overflow-wrap: anywhere;
+    }
+
+    main {
+      width: min(100% - 2rem, 64rem);
+      margin: 0 auto;
+      padding: clamp(1rem, 5vw, 4rem) 0;
+    }
+
+    header {
+      padding: clamp(1.5rem, 7vw, 4.5rem);
+      border-radius: 1.5rem;
+      background: linear-gradient(125deg, #14254b, #294f99);
+      color: white;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(2.75rem, 9vw, 5.5rem); line-height: 1.12; }
+    header p { margin-top: 1rem; color: #e1ebff; font-size: 1.125rem; }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 1.5rem;
+    }
+
+    .header-actions a {
+      min-width: 0;
+      padding: .625rem .875rem;
+      border: 1px solid #d0dfff;
+      border-radius: .625rem;
+      color: white;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .header-actions a:first-child {
+      background: #eef3fa;
+      color: #14254b;
+    }
+
+    .header-actions a:hover { text-decoration: underline; }
+    .header-actions a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+    section { margin-top: clamp(2rem, 5vw, 3.75rem); }
+    #projects { scroll-margin-top: 1rem; }
+    #projects:target h2 { text-decoration: underline; text-underline-offset: .25em; }
+    #memory-title, #catch-title, #star-title { scroll-margin-top: 1rem; }
+    h2 { margin-bottom: 1rem; font-size: 1.5rem; }
+
+    .projects {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    article {
+      padding: clamp(1.25rem, 4vw, 2rem);
+      border: 1px solid #ccd9ee;
+      border-top: 4px solid #365db4;
+      border-radius: 1rem;
+      background: white;
+    }
+
+    h3 { margin-bottom: .5rem; font-size: 1.25rem; }
+    article p { color: #42516a; }
+    .project-link {
+      display: inline-block;
+      margin-top: .75rem;
+      color: #294f99;
+      font-weight: 600;
+      text-underline-offset: .2em;
+    }
+
+    .memory-game {
+      max-width: 32rem;
+      padding: clamp(1rem, 4vw, 2rem);
+      border: 1px solid #ccd9ee;
+      border-radius: 1rem;
+      background: white;
+    }
+
+    .game-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      margin: 1rem 0;
+    }
+
+    .memory-game button {
+      min-width: 0;
+      min-height: 44px;
+      border: 1px solid #365db4;
+      border-radius: .625rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .memory-game button:focus-visible {
+      outline: 2px solid #14254b;
+      outline-offset: 2px;
+    }
+
+    #restart-game {
+      padding: .4rem .85rem;
+      color: #14254b;
+      background: white;
+    }
+
+    .memory-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(.4rem, 2vw, .75rem);
+    }
+
+    .memory-grid button {
+      aspect-ratio: 1;
+      padding: 0;
+      background: #243f78;
+      color: white;
+      font-size: clamp(1.1rem, 5vw, 2rem);
+    }
+
+    .memory-grid button[data-face="up"] {
+      color: #14254b;
+      background: #eef3fa;
+    }
+
+    .memory-grid button[data-face="matched"] {
+      border-color: #277568;
+      color: #145448;
+      background: #ddf5ed;
+      cursor: default;
+    }
+
+    .star-game {
+      max-width: 31rem;
+      padding: clamp(1rem, 4vw, 2rem);
+      border: 1px solid #263f65;
+      border-radius: 1.25rem;
+      background: #0c172b;
+      color: #edf5ff;
+    }
+
+    .shooter-instructions { color: #b9cbe4; }
+    .flight-readout {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .4rem;
+      margin: 1rem 0 .75rem;
+    }
+
+    .flight-readout div {
+      min-width: 0;
+      padding: .45rem .25rem;
+      border-radius: .5rem;
+      background: #172944;
+      text-align: center;
+    }
+
+    .flight-readout dt { color: #b9cbe4; font-size: .875rem; }
+    .flight-readout dd {
+      margin: 0;
+      color: #f5f9ff;
+      font-variant-numeric: tabular-nums;
+      font-weight: 750;
+    }
+
+    .star-game canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 24rem;
+      margin-inline: auto;
+      border: 1px solid #35547d;
+      border-radius: .75rem;
+      background: #071127;
+    }
+
+    .star-game canvas[data-running] { touch-action: none; }
+    .star-game :focus-visible { outline: 2px solid #ffd662; outline-offset: 3px; }
+    .star-game button {
+      min-width: 44px;
+      min-height: 44px;
+      padding: .4rem .85rem;
+      border: 0;
+      border-radius: .625rem;
+      color: #14254b;
+      background: #e1ebff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .star-game button:disabled { opacity: .55; cursor: default; }
+    .star-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-bottom: .875rem; }
+    .star-actions button:first-child { background: #85e8ff; }
+    .star-message { margin-top: .625rem; color: #d5e4fb; }
+    .catch-game .flight-readout { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    @media (max-width: 640px) {
+      .projects { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>祝朝廷</h1>
+      <p>你好，我是祝朝廷。我正在学习用 AI 做网页和小游戏，这是我的练习作品。</p>
+      <div class="header-actions">
+        <a href="#projects">查看作品</a>
+        <a href="mailto:1761970635@qq.com">联系我</a>
+      </div>
+    </header>
+
+    <section id="projects" aria-labelledby="projects-title" tabindex="-1">
+      <h2 id="projects-title">我的作品</h2>
+      <div class="projects">
+        <article>
+          <h3>星轨突围</h3>
+          <p>驾驶战机穿过敌机编队和弹幕，在 60 秒内击落首领。</p>
+          <a class="project-link" href="#star-title">试玩星轨突围</a>
+        </article>
+        <article>
+          <h3>记忆翻牌</h3>
+          <p>翻开卡牌，找齐六对相同的图案。这是我用 AI 做的网页小游戏练习。</p>
+          <a class="project-link" href="#memory-title">试玩记忆翻牌</a>
+        </article>
+        <article>
+          <h3>60 秒躲避与收集</h3>
+          <p>驾驶飞船收集星星、躲开陨石。随着时间推进，掉落会越来越快。</p>
+          <a class="project-link" href="#catch-title">试玩 60 秒接星星</a>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="star-title">
+      <h2 id="star-title" tabindex="-1">星轨突围</h2>
+      <div class="star-game">
+        <p id="star-help" class="shooter-instructions">鼠标移动、手指拖动或方向键控制战机。战机会自动开火，击落敌机得分。</p>
+        <dl class="flight-readout" aria-label="战况">
+          <div><dt>时间</dt><dd id="star-time">60 秒</dd></div>
+          <div><dt>得分</dt><dd id="star-score">0</dd></div>
+          <div><dt>生命</dt><dd id="star-lives">3</dd></div>
+          <div><dt>最高分</dt><dd id="star-best">0</dd></div>
+        </dl>
+        <div class="star-actions">
+          <button id="star-start" type="button">开始游戏</button>
+          <button id="star-pause" type="button" disabled>暂停</button>
+        </div>
+        <canvas id="star-field" width="360" height="460" tabindex="0"
+          aria-label="星轨突围游戏场地" aria-describedby="star-help">此浏览器无法显示游戏场地。</canvas>
+        <p class="star-message" id="star-message" role="status">准备好后点「开始游戏」。</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="memory-title">
+      <h2 id="memory-title" tabindex="-1">记忆翻牌</h2>
+      <div class="memory-game">
+        <p>每次翻开两张牌。找齐六对图案就赢了。</p>
+        <div class="game-controls">
+          <p id="memory-status" role="status">已配对 0 / 6 · 尝试 0 次</p>
+          <button id="restart-game" type="button">重新开始</button>
+        </div>
+        <div class="memory-grid" aria-label="翻牌区" role="group"></div>
+        <noscript>请在支持 JavaScript 的浏览器中打开页面来玩游戏。</noscript>
+      </div>
+    </section>
+
+    <section aria-labelledby="catch-title">
+      <h2 id="catch-title" tabindex="-1">60 秒躲避与收集</h2>
+      <div class="star-game catch-game">
+        <p id="catch-help" class="shooter-instructions">移动鼠标、拖动手指或按左右方向键控制飞船。接星星加 1 分，撞陨石失去 1 条命。</p>
+        <dl class="flight-readout" aria-label="接星星战况">
+          <div><dt>剩余时间</dt><dd id="catch-time">60 秒</dd></div>
+          <div><dt>得分</dt><dd id="catch-score">0</dd></div>
+          <div><dt>生命</dt><dd id="catch-lives">3</dd></div>
+        </dl>
+        <div class="star-actions">
+          <button id="catch-start" type="button">开始游戏</button>
+          <button id="catch-pause" type="button" disabled>暂停</button>
+        </div>
+        <canvas id="catch-field" width="480" height="300" tabindex="0" aria-label="接星星游戏场地"
+          aria-describedby="catch-help">此浏览器无法显示游戏场地。</canvas>
+        <p class="star-message" id="catch-message" role="status">准备好后点「开始游戏」。</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    const symbols = [
+      ["🌙", "月亮"], ["⭐", "星星"], ["☁️", "云朵"],
+      ["🌈", "彩虹"], ["☀️", "太阳"], ["❄️", "雪花"]
+    ];
+    const grid = document.querySelector(".memory-grid");
+    const statusLine = document.querySelector("#memory-status");
+    const restart = document.querySelector("#restart-game");
+    const cards = symbols.concat(symbols).map((_, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.addEventListener("click", () => flip(index));
+      grid.append(button);
+      return button;
+    });
+
+    let deck = [];
+    let first = null;
+    let turnBackTimer = null;
+    let pairs = 0;
+    let attempts = 0;
+
+    function showCard(index, face) {
+      const card = cards[index];
+      const [symbol, name] = deck[index];
+      card.dataset.face = face;
+      card.textContent = face === "down" ? "?" : symbol;
+      card.setAttribute("aria-label", `第 ${index + 1} 张牌，${face === "down" ? "未翻开" : name}${face === "matched" ? "，已配对" : ""}`);
+      card.setAttribute("aria-disabled", String(face === "matched"));
+    }
+
+    function updateStatus() {
+      const result = pairs === symbols.length ? "全部配对成功！" : `已配对 ${pairs} / ${symbols.length}`;
+      statusLine.textContent = `${result} · 尝试 ${attempts} 次`;
+    }
+
+    function resetGame() {
+      clearTimeout(turnBackTimer);
+      turnBackTimer = null;
+      first = null;
+      pairs = 0;
+      attempts = 0;
+      deck = symbols.concat(symbols);
+      for (let index = deck.length - 1; index > 0; index -= 1) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [deck[index], deck[other]] = [deck[other], deck[index]];
+      }
+      cards.forEach((_, index) => showCard(index, "down"));
+      updateStatus();
+    }
+
+    function flip(index) {
+      if (turnBackTimer !== null || cards[index].dataset.face !== "down") return;
+      showCard(index, "up");
+      if (first === null) {
+        first = index;
+        return;
+      }
+
+      const previous = first;
+      first = null;
+      attempts += 1;
+      if (deck[previous] === deck[index]) {
+        pairs += 1;
+        showCard(previous, "matched");
+        showCard(index, "matched");
+      } else {
+        turnBackTimer = setTimeout(() => {
+          showCard(previous, "down");
+          showCard(index, "down");
+          turnBackTimer = null;
+        }, 750);
+      }
+      updateStatus();
+    }
+
+    restart.addEventListener("click", resetGame);
+    resetGame();
+  </script>
+  <script src="./shooter.js"></script>
+  <script src="./catch-stars.js"></script>
+</body>
+</html>
