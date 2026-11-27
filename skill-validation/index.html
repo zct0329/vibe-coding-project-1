@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <title>向量飞行</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      color: #e4eff8;
+      background: #080d17;
+      --muted: #a8b9cc;
+      --line: #273649;
+      --accent: #8ceaf4;
+      --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% 0%, #13243a 0%, transparent 52%), #080d17;
+    }
+    main { width: min(1060px, calc(100% - 64px)); margin: 0 auto; padding: 44px 0 32px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 15px 30px; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 8px; color: var(--accent); font: 600 11px var(--mono); letter-spacing: .25em; }
+    h1 { margin: 0; font-size: clamp(34px, 5vw, 52px); line-height: 1.12; letter-spacing: .04em; }
+    .status { display: flex; align-items: center; gap: 9px; margin: 0; color: #f3d19a; font-size: 13px; }
+    .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 13px currentColor; }
+    .status[data-state="running"] { color: var(--accent); }
+    .console { background: #0d1522; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 68px #0006; }
+    .readouts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px 12px; padding: 12px 17px; color: var(--muted); font-size: 12px; }
+    .readouts div { display: flex; gap: 10px; }
+    .readouts span { color: #c4eef3; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    canvas { display: block; width: 100%; aspect-ratio: 2.16; background: #070e19; touch-action: auto; }
+    canvas.running { touch-action: none; }
+    @media (any-pointer: fine) { canvas.running { cursor: crosshair; } }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; justify-content: space-between; padding: 15px 17px; border-top: 1px solid var(--line); }
+    .buttons { display: flex; gap: 8px; }
+    button {
+      min-width: 76px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid #41546b;
+      border-radius: 7px;
+      background: #152133;
+      color: #e5eff8;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #071925; font-weight: 700; }
+    button:enabled:hover { filter: brightness(1.17); }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    button:disabled { background: #111c2b; border-color: #33445b; color: #93a4b6; cursor: default; }
+    .hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    @media (max-width: 620px) {
+      main { width: calc(100% - 32px); padding-top: 27px; }
+      .header { margin-bottom: 16px; }
+      canvas { aspect-ratio: 1.05; }
+      .controls { padding: 13px; }
+      .buttons { width: 100%; }
+      button { flex: 1; min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="header">
+      <div>
+        <p class="eyebrow">VECTOR FLIGHT</p>
+        <h1>向量飞行</h1>
+      </div>
+      <p class="status" id="status" role="status" data-state="ready">待起飞</p>
+    </header>
+    <section class="console" aria-label="飞行训练场">
+      <div class="readouts">
+        <div>飞行时间 <span id="time">00:00</span></div>
+        <div>位置 <span id="position">X 050 · Y 060</span></div>
+      </div>
+      <canvas id="field" aria-label="飞船操控场地" aria-describedby="hint"></canvas>
+      <div class="controls">
+        <div class="buttons">
+          <button class="primary" id="start" type="button">开始</button>
+          <button id="pause" type="button" disabled>暂停</button>
+          <button id="restart" type="button">重开</button>
+        </div>
+        <p class="hint" id="hint">移动鼠标，或在星域内按住并拖动飞船。</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+
+    const field = document.querySelector('#field');
+    const ctx = field.getContext('2d');
+    const startButton = document.querySelector('#start');
+    const pauseButton = document.querySelector('#pause');
+    const restartButton = document.querySelector('#restart');
+    const status = document.querySelector('#status');
+    const timeReadout = document.querySelector('#time');
+    const positionReadout = document.querySelector('#position');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const launch = { x: 0.5, y: 0.6 };
+    const ship = { ...launch };
+    const world = { width: 0, height: 0 };
+    const margin = { x: 24, y: 30 };
+    const labels = { ready: '待起飞', running: '飞行中', paused: '已暂停' };
+    let state = 'ready';
+    let activeTouch = null;
+    let frame = null;
+    let previousFrameTime = 0;
+    let elapsed = 0;
+
+    const stars = Array.from({ length: 135 }, (_, index) => ({
+      x: ((index * 157 + 61) % 997) / 997,
+      y: ((index * index * 107 + 139) % 991) / 991,
+      layer: index % 4
+    }));
+
+    function clamp(value, low, high) {
+      return Math.min(high, Math.max(low, value));
+    }
+
+    function updateReadouts() {
+      const seconds = Math.floor(elapsed / 1000);
+      const minutesText = String(Math.floor(seconds / 60)).padStart(2, '0');
+      const secondsText = String(seconds % 60).padStart(2, '0');
+      const time = `${minutesText}:${secondsText}`;
+      if (timeReadout.textContent !== time) timeReadout.textContent = time;
+
+      const x = String(Math.round(ship.x * 100)).padStart(3, '0');
+      const y = String(Math.round(ship.y * 100)).padStart(3, '0');
+      const position = `X ${x} · Y ${y}`;
+      if (positionReadout.textContent !== position) positionReadout.textContent = position;
+    }
+
+    function setShipPosition(x, y) {
+      const safeX = Math.min(margin.x, world.width / 2);
+      const safeY = Math.min(margin.y, world.height / 2);
+      ship.x = clamp(x, safeX, world.width - safeX) / world.width;
+      ship.y = clamp(y, safeY, world.height - safeY) / world.height;
+    }
+
+    function resizeField() {
+      const { width, height } = field.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return;
+      const scale = window.devicePixelRatio || 1;
+      const bufferWidth = Math.max(1, Math.round(width * scale));
+      const bufferHeight = Math.max(1, Math.round(height * scale));
+      if (field.width !== bufferWidth) field.width = bufferWidth;
+      if (field.height !== bufferHeight) field.height = bufferHeight;
+      world.width = width;
+      world.height = height;
+      ctx.setTransform(bufferWidth / width, 0, 0, bufferHeight / height, 0, 0);
+      setShipPosition(ship.x * width, ship.y * height);
+      render();
+    }
+
+    function polygon(points, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(...points[0]);
+      for (const point of points.slice(1)) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+    }
+
+    function drawField() {
+      const { width, height } = world;
+      const haze = ctx.createRadialGradient(width * .5, height * .52, 0, width * .5, height * .52, Math.max(width, height) * .65);
+      haze.addColorStop(0, '#152c42');
+      haze.addColorStop(.57, '#0b182a');
+      haze.addColorStop(1, '#050a13');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 0, width, height);
+
+      const travel = reducedMotion.matches ? 0 : elapsed / 1000;
+      const tones = ['#34516a', '#52728a', '#7598b0', '#a4c8d8'];
+      for (const star of stars) {
+        const y = (star.y * height + travel * (15 + star.layer * 20)) % height;
+        const size = .7 + star.layer * .28;
+        ctx.fillStyle = tones[star.layer];
+        ctx.fillRect(star.x * width, y, size, size + star.layer * .33);
+      }
+
+      ctx.save();
+      ctx.translate(width / 2, height / 2);
+      ctx.strokeStyle = '#719fb62c';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 8]);
+      ctx.beginPath();
+      ctx.moveTo(-width / 2, 0);
+      ctx.lineTo(width / 2, 0);
+      ctx.moveTo(0, -height / 2);
+      ctx.lineTo(0, height / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const fraction of [.23, .37]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(width, height) * fraction, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#78c2d370';
+      ctx.beginPath();
+      for (const side of [1, -1]) {
+        for (const end of [1, -1]) {
+          const x = side === 1 ? 12 : width - 12;
+          const y = end === 1 ? 12 : height - 12;
+          ctx.moveTo(x, y + end * 14);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + side * 14, y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    function drawShip() {
+      ctx.save();
+      ctx.translate(ship.x * world.width, ship.y * world.height);
+      if (state === 'running') {
+        const reach = reducedMotion.matches ? 24 : 24 + 3 * Math.sin(elapsed / 45);
+        const thrust = ctx.createLinearGradient(0, 10, 0, reach);
+        thrust.addColorStop(0, '#9dffff');
+        thrust.addColorStop(1, '#3995ff00');
+        polygon([[-6, 10], [6, 10], [0, reach]], thrust);
+      }
+      ctx.lineWidth = 1.25;
+      ctx.shadowColor = '#66dbef';
+      ctx.shadowBlur = 13;
+      polygon([[0, -23], [8, -6], [20, 9], [20, 15], [7, 10], [0, 15], [-7, 10], [-20, 15], [-20, 9], [-8, -6]], '#253c56', '#9bcbd9');
+      ctx.shadowBlur = 0;
+      polygon([[0, -22], [7, -2], [6, 9], [0, 14], [-6, 9], [-7, -2]], '#9bdce4');
+      polygon([[0, -13], [4, -2], [3, 4], [-3, 4], [-4, -2]], '#12344d');
+      ctx.fillStyle = '#eaffff';
+      ctx.fillRect(-2, -3, 4, 6);
+      ctx.fillStyle = '#ffa76e';
+      ctx.fillRect(-18, 9, 4, 2);
+      ctx.fillRect(14, 9, 4, 2);
+      ctx.restore();
+    }
+
+    function render() {
+      if (!world.width || !world.height) return;
+      drawField();
+      drawShip();
+      updateReadouts();
+    }
+
+    function positionFromPointer(event) {
+      const rect = field.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (rect.width !== world.width || rect.height !== world.height) resizeField();
+      const x = (event.clientX - rect.left) * world.width / rect.width;
+      const y = (event.clientY - rect.top) * world.height / rect.height;
+      setShipPosition(x, y);
+      render();
+    }
+
+    function handleMouse(event) {
+      if (state === 'running' && event.pointerType === 'mouse' && activeTouch === null) {
+        positionFromPointer(event);
+      }
+    }
+
+    function isDirectPointer(event) {
+      return event.pointerType === 'touch' || event.pointerType === 'pen';
+    }
+
+    function endDrag() {
+      const pointer = activeTouch;
+      activeTouch = null;
+      if (pointer !== null && field.hasPointerCapture(pointer)) field.releasePointerCapture(pointer);
+    }
+
+    field.addEventListener('pointerenter', handleMouse);
+    field.addEventListener('pointermove', (event) => {
+      if (state === 'running' && event.pointerId === activeTouch) {
+        positionFromPointer(event);
+      } else {
+        handleMouse(event);
+      }
+    });
+    field.addEventListener('pointerdown', (event) => {
+      if (state !== 'running' || !isDirectPointer(event) || activeTouch !== null) return;
+      activeTouch = event.pointerId;
+      field.setPointerCapture(activeTouch);
+      positionFromPointer(event);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      field.addEventListener(type, (event) => {
+        if (event.pointerId === activeTouch) endDrag();
+      });
+    }
+
+    function stopLoop() {
+      if (frame === null) return;
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+
+    function tick(now) {
+      frame = null;
+      if (state !== 'running') return;
+      elapsed += Math.max(0, now - previousFrameTime);
+      previousFrameTime = now;
+      render();
+      frame = requestAnimationFrame(tick);
+    }
+
+    function setState(next) {
+      stopLoop();
+      endDrag();
+      state = next;
+      status.dataset.state = next;
+      status.textContent = labels[next];
+      field.classList.toggle('running', next === 'running');
+      startButton.disabled = next !== 'ready';
+      pauseButton.disabled = next === 'ready';
+      pauseButton.textContent = next === 'paused' ? '继续' : '暂停';
+      render();
+      if (next === 'running') {
+        previousFrameTime = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    }
+
+    startButton.addEventListener('click', () => setState('running'));
+    pauseButton.addEventListener('click', () => {
+      if (state === 'running') {
+        elapsed += Math.max(0, performance.now() - previousFrameTime);
+        setState('paused');
+      } else if (state === 'paused') {
+        setState('running');
+      }
+    });
+    restartButton.addEventListener('click', () => {
+      Object.assign(ship, launch);
+      elapsed = 0;
+      setState('running');
+    });
+
+    resizeField();
+    new ResizeObserver(resizeField).observe(field);
+    window.addEventListener('resize', resizeField);
+  </script>
+</body>
+</html>
